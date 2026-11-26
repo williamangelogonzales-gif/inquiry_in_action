@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
+import { renderHostPromptManager } from './mentimeter.js';
 
 export function renderOrganizer(container, state, onDataChange) {
   let searchQuery = '';
@@ -51,14 +52,69 @@ export function renderOrganizer(container, state, onDataChange) {
   function render() {
     const stats = computeStats();
     const rows = getFilteredParticipants();
+    const prompts = Array.isArray(state.prompts) ? state.prompts : [];
+
+    // Map `${participant_id}_${prompt_id}` -> participant's final answer
+    const responseByParticipantAndPrompt = new Map();
+    state.liveResponses.forEach((r) => {
+      if (r.participant_id && r.prompt_id) {
+        responseByParticipantAndPrompt.set(
+          `${r.participant_id}_${r.prompt_id}`,
+          r.answer
+        );
+      }
+    });
 
     container.innerHTML = `
+      <div class="card" style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <div>
+          <h2 style="margin-bottom: 0.2rem;">Global Check-In Session</h2>
+          <p class="helper-text" style="margin-bottom: 0;">
+            Controls which session participants can check into right now.
+          </p>
+        </div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button
+            type="button"
+            class="btn global-session-btn ${state.activeSession === 'AM' ? 'btn-primary' : 'btn-outline'}"
+            data-session="AM"
+          >
+            Morning (AM)
+          </button>
+          <button
+            type="button"
+            class="btn global-session-btn ${state.activeSession === 'PM' ? 'btn-primary' : 'btn-outline'}"
+            data-session="PM"
+          >
+            Afternoon (PM)
+          </button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; border-color: #fecaca; background: #fffafb;">
+        <div>
+          <h2 style="margin-bottom: 0.2rem; color: #991b1b;">Dry-Run Reset</h2>
+          <p class="helper-text" style="margin-bottom: 0;">
+            Clears all AM/PM time-ins, school selections, walk-ins, and live poll responses while keeping your 50 participants and 50 schools.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="btn-reset-dryrun"
+          class="btn"
+          style="background: #dc2626; color: #ffffff; border: none;"
+        >
+          Reset All Check-In Data
+        </button>
+      </div>
+
+      <div id="host-prompt-manager-slot"></div>
       <div class="card">
         <div class="toolbar">
           <div>
             <h2>Organizer Dashboard</h2>
             <p class="helper-text" style="margin-bottom: 0;">
-              Monitor AM/PM attendance, import master lists, and export records.
+              Monitor AM/PM attendance, live question responses, import master lists, and export records.
             </p>
           </div>
 
@@ -172,12 +228,20 @@ export function renderOrganizer(container, state, onDataChange) {
                 <th>AM Check-In</th>
                 <th>PM Check-In</th>
                 <th>Status</th>
+                ${prompts
+                  .map(
+                    (pr, idx) =>
+                      `<th title="${escapeHtml(pr.question)}">Q${idx + 1}: ${escapeHtml(
+                        pr.question
+                      )}</th>`
+                  )
+                  .join('')}
               </tr>
             </thead>
             <tbody>
               ${
                 rows.length === 0
-                  ? `<tr><td colspan="6" style="text-align: center; color: var(--muted); padding: 1.5rem;">No matching participants found.</td></tr>`
+                  ? `<tr><td colspan="${6 + prompts.length}" style="text-align: center; color: var(--muted); padding: 1.5rem;">No matching participants found.</td></tr>`
                   : rows
                       .map((p) => {
                         const hasAm = Boolean(p.am_checked_in_at);
@@ -209,6 +273,20 @@ export function renderOrganizer(container, state, onDataChange) {
                             <td>${formatTime(p.am_checked_in_at)}</td>
                             <td>${formatTime(p.pm_checked_in_at)}</td>
                             <td>${statusLabel}</td>
+                            ${prompts
+                              .map((pr) => {
+                                const ans = responseByParticipantAndPrompt.get(
+                                  `${p.id}_${pr.id}`
+                                );
+                                return `<td>${
+                                  ans
+                                    ? `<span class="tag tag-prelisted" style="background: var(--session-accent-bg, #eff6ff); color: var(--primary);">${escapeHtml(
+                                        ans
+                                      )}</span>`
+                                    : '<span style="color: var(--muted);">—</span>'
+                                }</td>`;
+                              })
+                              .join('')}
                           </tr>
                         `;
                       })
@@ -220,6 +298,11 @@ export function renderOrganizer(container, state, onDataChange) {
       </div>
     `;
 
+    const promptSlot = container.querySelector('#host-prompt-manager-slot');
+    if (promptSlot) {
+      renderHostPromptManager(promptSlot, state, onDataChange);
+    }
+
     bindEvents();
   }
 
@@ -227,6 +310,101 @@ export function renderOrganizer(container, state, onDataChange) {
     container.querySelector('#btn-toggle-import')?.addEventListener('click', () => {
       showImporter = !showImporter;
       render();
+    });
+
+    container.querySelectorAll('.global-session-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextSession = btn.dataset.session;
+        if (nextSession === state.activeSession) return;
+
+        state.activeSession = nextSession;
+        state.spotlightSession = nextSession;
+
+        if (isSupabaseConfigured && supabase) {
+          const { error } = await supabase
+            .from('webinar_settings')
+            .update({ active_session: nextSession, updated_at: new Date().toISOString() })
+            .eq('id', 1);
+          if (error) {
+            console.error('Failed to update global session:', error);
+          }
+        }
+
+        await onDataChange();
+      });
+    });
+
+    const resetDryRunBtn = container.querySelector('#btn-reset-dryrun');
+    resetDryRunBtn?.addEventListener('click', async () => {
+      const confirmed = window.confirm(
+        'Reset all dry-run data?\n\nThis will clear:\n• All AM & PM check-in timestamps\n• All assigned schools on participants\n• Any test walk-in names\n• All live poll/word cloud responses\n\nYour 50 pre-listed participants and 50 schools will be kept.'
+      );
+      if (!confirmed) return;
+
+      resetDryRunBtn.disabled = true;
+      resetDryRunBtn.textContent = 'Resetting...';
+
+      try {
+        if (isSupabaseConfigured && supabase) {
+          // 1. Delete test walk-ins
+          const { error: delWalkinErr } = await supabase
+            .from('participants')
+            .delete()
+            .eq('is_prelisted', false);
+
+          if (delWalkinErr) throw delWalkinErr;
+
+          // 2. Clear school_name, am_checked_in_at, and pm_checked_in_at on all remaining roster participants
+          const { error: updateErr } = await supabase
+            .from('participants')
+            .update({
+              school_name: null,
+              am_checked_in_at: null,
+              pm_checked_in_at: null
+            })
+            .neq('full_name', '');
+
+          if (updateErr) throw updateErr;
+
+          // 3. Clear test live responses and prompts
+          await supabase.from('live_responses').delete().neq('answer', '');
+          await supabase.from('live_prompts').delete().neq('question', '');
+
+          // 4. Reset global session back to AM
+          const { error: settingsErr } = await supabase
+            .from('webinar_settings')
+            .update({ active_session: 'AM', updated_at: new Date().toISOString() })
+            .eq('id', 1);
+
+          if (settingsErr) throw settingsErr;
+        } else {
+          state.participants = state.participants
+            .filter((p) => p.is_prelisted)
+            .map((p) => ({
+              ...p,
+              school_name: null,
+              am_checked_in_at: null,
+              pm_checked_in_at: null
+            }));
+        }
+
+        state.prompts = [];
+        state.activePrompt = null;
+        state.liveResponses = [];
+        state.activeSession = 'AM';
+        state.spotlightSession = 'AM';
+        state.calledIndividuals.clear();
+        state.calledSchools.clear();
+
+        await onDataChange();
+        window.alert('Dry-run data cleared! All 50 participants and 50 schools are ready for the live event.');
+      } catch (err) {
+        console.error('Failed to reset dry-run data:', err);
+        window.alert(`Reset failed: ${err.message}`);
+      } finally {
+        resetDryRunBtn.disabled = false;
+        resetDryRunBtn.textContent = 'Reset All Check-In Data';
+      }
     });
 
     container.querySelector('#btn-export-csv')?.addEventListener('click', exportCsv);
@@ -398,13 +576,22 @@ export function renderOrganizer(container, state, onDataChange) {
   }
 
   function exportCsv() {
+    const prompts = Array.isArray(state.prompts) ? state.prompts : [];
+    const responseMap = new Map();
+    state.liveResponses.forEach((r) => {
+      if (r.participant_id && r.prompt_id) {
+        responseMap.set(`${r.participant_id}_${r.prompt_id}`, r.answer);
+      }
+    });
+
     const headers = [
       'Full Name',
       'School',
       'Registration Type',
       'AM Check-In',
       'PM Check-In',
-      'Attendance Status'
+      'Attendance Status',
+      ...prompts.map((pr, idx) => `Q${idx + 1}: ${pr.question}`)
     ];
 
     const csvRows = [
@@ -421,13 +608,18 @@ export function renderOrganizer(container, state, onDataChange) {
             ? 'PM Only'
             : 'Absent';
 
+        const promptCols = prompts.map((pr) =>
+          csvEscape(responseMap.get(`${p.id}_${pr.id}`) || '')
+        );
+
         const cols = [
           csvEscape(p.full_name),
           csvEscape(p.school_name || ''),
           csvEscape(p.is_prelisted ? 'Pre-listed' : 'Walk-in'),
           csvEscape(p.am_checked_in_at ? new Date(p.am_checked_in_at).toLocaleString() : ''),
           csvEscape(p.pm_checked_in_at ? new Date(p.pm_checked_in_at).toLocaleString() : ''),
-          csvEscape(status)
+          csvEscape(status),
+          ...promptCols
         ];
         return cols.join(',');
       })

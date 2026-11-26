@@ -13,29 +13,43 @@ export function renderCheckin(container, state, onDataChange) {
     <div class="card card-narrow">
       <h2>Webinar Attendance Check-In</h2>
       <p class="helper-text">
-        Type at least 3 letters of your name and school to search our list, or enter them directly if you're a walk-in participant.
+             
       </p>
 
-      <div class="session-bar" role="group" aria-label="Webinar Session">
-        <button type="button" class="session-btn ${state.activeSession === 'AM' ? 'active' : ''}" data-session="AM">
-          Morning Session (AM)
-        </button>
-        <button type="button" class="session-btn ${state.activeSession === 'PM' ? 'active' : ''}" data-session="PM">
-          Afternoon Session (PM)
-        </button>
+      <div style="margin-bottom: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
+        <span
+          style="
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.9rem;
+            font-weight: 700;
+            padding: 0.45rem 0.9rem;
+            border-radius: 999px;
+            background: var(--session-accent-bg);
+            color: var(--session-accent-text);
+            border: 1px solid var(--session-accent-border);
+          "
+        >
+          ${
+            state.activeSession === 'AM'
+              ? '☀️ Morning Session (AM) Open'
+              : '🌤️ Afternoon Session (PM) Open'
+          }
+        </span>
       </div>
 
       <form id="checkin-form" autocomplete="off">
         <div class="form-group">
           <label for="participant-name">
             <span>Full Name</span>
-            <span id="name-status-pill" class="mode-pill walkin">Walk-in / New</span>
+            
           </label>
           <input
             type="text"
             id="participant-name"
             class="input-field"
-            placeholder="Start typing your name (e.g., Maria...)"
+            placeholder="Start typing your name.."
             required
           />
           <ul id="name-suggestions" class="autocomplete-list" hidden></ul>
@@ -44,13 +58,13 @@ export function renderCheckin(container, state, onDataChange) {
         <div class="form-group">
           <label for="school-name">
             <span>School / Institution</span>
-            <span id="school-status-pill" class="mode-pill walkin">Custom School</span>
+            
           </label>
           <input
             type="text"
             id="school-name"
             class="input-field"
-            placeholder="Type school name or acronym (e.g., CatSU, CNHS...)"
+            placeholder="Type school name.."
             required
           />
           <ul id="school-suggestions" class="autocomplete-list" hidden></ul>

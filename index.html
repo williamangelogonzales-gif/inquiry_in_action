@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Inquiry in Action — Webinar Hub</title>
+    <title>Inquiry in Action — Day 2</title>
+    <link rel="icon" type="image/png" href="/catsu.png" />
   </head>
   <body>
     <header class="topbar">
@@ -11,28 +12,26 @@
         <div class="brand">
           <span class="brand-dot"></span>
           <div>
-            <h1>Inquiry in Action</h1>
-            <p class="subtitle">1-Day Webinar Attendance &amp; Live Stage</p>
+            <h1>INQUIRY IN ACTION: Advanced Training in Faculty Research and SHS Research Methods</h1>
+            <p class="subtitle">Day 2: November 28, 2026 Asynchronous / Flexible Learning Module</p>
           </div>
         </div>
 
-        <nav class="nav-tabs" aria-label="Primary views">
+        <nav id="host-nav" class="nav-tabs" aria-label="Host views" hidden>
           <button class="nav-btn active" data-view="checkin">Check-In</button>
           <button class="nav-btn" data-view="spotlight">Spotlight</button>
           <button class="nav-btn" data-view="organizer">Organizer</button>
-          <button class="nav-btn" data-view="mentimeter" title="Phase 2: Live Polls & Q&A">
-            Live Q&amp;A <span class="badge-soon">Soon</span>
-          </button>
         </nav>
       </div>
     </header>
 
-    <main id="app" class="container">
-      <!-- Dynamic view content rendered by main.js and feature modules -->
-    </main>
+    <main id="app" class="container"></main>
 
-    <footer class="footer">
+    <footer class="footer" style="display: flex; justify-content: center; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
       <span id="connection-status" class="status-pill">Checking database...</span>
+      <button type="button" id="btn-host-access" class="status-pill" style="cursor: pointer;">
+        Host Access
+      </button>
     </footer>
 
     <script type="module" src="/src/main.js"></script>

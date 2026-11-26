@@ -1,19 +1,29 @@
+/* Morning (AM) Default: Bright Sky Blue */
 :root {
-  --bg: #f4f6f9;
+  --bg: #f0f9ff;
   --surface: #ffffff;
-  --text: #111827;
-  --muted: #6b7280;
-  --border: #e5e7eb;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-soft: #eff6ff;
-  --success: #059669;
-  --success-soft: #ecfdf5;
-  --warning: #d97706;
-  --warning-soft: #fffbeb;
-  --danger: #dc2626;
-  --radius: 12px;
-  --shadow: 0 4px 16px rgba(17, 24, 39, 0.06);
+  --surface-alt: #e0f2fe;
+  --border: #bae6fd;
+  --text: #0f172a;
+  --muted: #475569;
+  --primary: #0284c7;
+  --primary-hover: #0369a1;
+  --session-accent-bg: #e0f2fe;
+  --session-accent-text: #0369a1;
+  --session-accent-border: #7dd3fc;
+}
+
+/* Afternoon (PM) Override: Bright Warm Amber / Tangerine */
+body[data-session='PM'] {
+  --bg: #fffbeb;
+  --surface: #ffffff;
+  --surface-alt: #fef3c7;
+  --border: #fde68a;
+  --primary: #d97706;
+  --primary-hover: #b45309;
+  --session-accent-bg: #fef3c7;
+  --session-accent-text: #b45309;
+  --session-accent-border: #fcd34d;
 }
 
 * {
