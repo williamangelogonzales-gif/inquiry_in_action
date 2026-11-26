@@ -1,60 +1,129 @@
-import './style.css'
-import heroImg from './assets/hero.png'
-import javascriptLogo from './assets/javascript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.js'
+import './style.css';
+import { supabase, isSupabaseConfigured } from './lib/supabase.js';
+import { mockSchools, mockParticipants } from './lib/mockData.js';
+import { renderCheckin } from './modules/checkin.js';
+import { renderSpotlight } from './modules/spotlight.js';
+import { renderOrganizer } from './modules/organizer.js';
+import { renderMentimeter } from './modules/mentimeter.js';
 
-document.querySelector('#app').innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${javascriptLogo}" class="framework" alt="JavaScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.js</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+const state = {
+  currentView: 'checkin',
+  activeSession: new Date().getHours() < 12 ? 'AM' : 'PM',
+  schools: [],
+  participants: [],
+  spotlightMode: 'individual',
+  spotlightSession: new Date().getHours() < 12 ? 'AM' : 'PM',
+  calledIndividuals: new Set(),
+  calledSchools: new Set()
+};
 
-<div class="ticks"></div>
+const appEl = document.querySelector('#app');
+const statusEl = document.querySelector('#connection-status');
+const navBtns = document.querySelectorAll('.nav-btn');
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript" target="_blank">
-          <img class="button-icon" src="${javascriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+async function loadData() {
+  if (!isSupabaseConfigured || !supabase) {
+    if (state.schools.length === 0) {
+      state.schools = structuredClone(mockSchools);
+    }
+    if (state.participants.length === 0) {
+      state.participants = structuredClone(mockParticipants);
+    }
+    updateStatusBadge(false, 'Local Mock Mode (Add .env.local keys for Supabase)');
+    return;
+  }
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
+  try {
+    const [schoolsRes, participantsRes] = await Promise.all([
+      supabase.from('schools').select('*').order('name', { ascending: true }),
+      supabase.from('participants').select('*').order('full_name', { ascending: true })
+    ]);
 
-setupCounter(document.querySelector('#counter'))
+    if (schoolsRes.error) throw schoolsRes.error;
+    if (participantsRes.error) throw participantsRes.error;
+
+    state.schools = schoolsRes.data || [];
+    state.participants = participantsRes.data || [];
+    updateStatusBadge(
+      true,
+      `Live Supabase Connected • ${state.participants.length} Roster • ${state.schools.length} Schools`
+    );
+  } catch (err) {
+    console.error('Failed to load Supabase data:', err);
+    updateStatusBadge(false, `Database Error: ${err.message}`);
+  }
+}
+
+function updateStatusBadge(isLive, text) {
+  if (!statusEl) return;
+  statusEl.textContent = text;
+  statusEl.style.color = isLive ? 'var(--success)' : 'var(--warning)';
+  statusEl.style.borderColor = isLive ? '#a7f3d0' : '#fde68a';
+}
+
+function renderActiveView() {
+  if (!appEl) return;
+
+  navBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === state.currentView);
+  });
+
+  if (state.currentView === 'checkin') {
+    renderCheckin(appEl, state, async () => {
+      await loadData();
+    });
+  } else if (state.currentView === 'spotlight') {
+    renderSpotlight(appEl, state);
+  } else if (state.currentView === 'organizer') {
+    renderOrganizer(appEl, state, async () => {
+      await loadData();
+      renderActiveView();
+    });
+  } else if (state.currentView === 'mentimeter') {
+    renderMentimeter(appEl, state);
+  }
+}
+
+function setupRealtimeSync() {
+  if (!isSupabaseConfigured || !supabase) return;
+
+  supabase
+    .channel('webinar-live-sync')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'participants' },
+      async () => {
+        await loadData();
+        // Refresh live dashboard/spotlight views automatically when attendees check in
+        if (state.currentView === 'organizer' || state.currentView === 'spotlight') {
+          renderActiveView();
+        }
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'schools' },
+      async () => {
+        await loadData();
+        if (state.currentView === 'organizer') {
+          renderActiveView();
+        }
+      }
+    )
+    .subscribe();
+}
+
+navBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.currentView = btn.dataset.view;
+    renderActiveView();
+  });
+});
+
+async function init() {
+  await loadData();
+  renderActiveView();
+  setupRealtimeSync();
+}
+
+init();
