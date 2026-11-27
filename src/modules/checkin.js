@@ -12,9 +12,7 @@ export function renderCheckin(container, state, onDataChange) {
   container.innerHTML = `
     <div class="card card-narrow">
       <h2>Webinar Attendance Check-In</h2>
-      <p class="helper-text">
-             
-      </p>
+      <p class="helper-text"></p>
 
       <div style="margin-bottom: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
         <span
@@ -43,7 +41,6 @@ export function renderCheckin(container, state, onDataChange) {
         <div class="form-group">
           <label for="participant-name">
             <span>Full Name</span>
-            
           </label>
           <input
             type="text"
@@ -58,7 +55,6 @@ export function renderCheckin(container, state, onDataChange) {
         <div class="form-group">
           <label for="school-name">
             <span>School / Institution</span>
-            
           </label>
           <input
             type="text"
@@ -103,6 +99,7 @@ export function renderCheckin(container, state, onDataChange) {
   });
 
   function updateNamePill(matched) {
+    if (!namePill) return;
     if (matched) {
       namePill.textContent = 'Pre-listed Match';
       namePill.className = 'mode-pill matched';
@@ -113,6 +110,7 @@ export function renderCheckin(container, state, onDataChange) {
   }
 
   function updateSchoolPill(matched) {
+    if (!schoolPill) return;
     if (matched) {
       schoolPill.textContent = 'Verified School';
       schoolPill.className = 'mode-pill matched';
@@ -343,7 +341,7 @@ export function renderCheckin(container, state, onDataChange) {
         }
       }
 
-      // Save participant ID locally so Phase 2 Mentimeter polls remember who they are
+      // Save participant ID locally so Mentimeter polls remember who they are
       if (savedRecord?.id) {
         localStorage.setItem('webinar_participant_id', savedRecord.id);
       }
