@@ -11,7 +11,7 @@ export function renderCheckin(container, state, onDataChange) {
 
   container.innerHTML = `
     <div class="card card-narrow">
-      <h2>Webinar Attendance Check-In</h2>
+      <h2>Attendance Check-In</h2>
       <p class="helper-text"></p>
 
       <div style="margin-bottom: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
